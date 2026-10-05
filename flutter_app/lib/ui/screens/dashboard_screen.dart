@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:hijri/hijri_calendar.dart';
 import '../../providers/salah_provider.dart';
 import '../../data/models/prayer_log.dart';
@@ -59,7 +60,7 @@ class DashboardScreen extends StatelessWidget {
                 child: CustomPaint(
                   painter: _AnalogClockPainter(
                     currentTime: DateTime.now(),
-                    primaryColor: const Color(0xFF3A9AD9),
+                    primaryColor: Colors.white,
                   ),
                 ),
               ),
@@ -87,15 +88,16 @@ class DashboardScreen extends StatelessWidget {
                     Text(DateFormat('EEEE, d MMMM yyyy').format(provider.currentDate), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF3A9AD9).withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(12),
+                        color: const Color(0xFF1E1E1E),
+                        borderRadius: BorderRadius.circular(16),
                       ),
                       child: Builder(
                         builder: (context) {
-                          final hDate = HijriCalendar.fromDate(provider.currentDate);
-                          return Text("${hDate.hDay} ${hDate.getLongMonthName()} ${hDate.hYear} AH", style: const TextStyle(color: Color(0xFF3A9AD9), fontWeight: FontWeight.bold));
+                          final adjustedDate = provider.currentDate.add(Duration(days: provider.userPreferences.hijriAdjustment));
+                          final hDate = HijriCalendar.fromDate(adjustedDate);
+                          return Text("🌙 ${hDate.hDay} ${hDate.getLongMonthName()} ${hDate.hYear} AH", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold));
                         }
                       ),
                     ),
@@ -106,7 +108,7 @@ class DashboardScreen extends StatelessWidget {
               const SizedBox(height: 24),
 
               // Obligatory Prayers
-              const Text("Obligatory Prayers", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF3A9AD9))),
+              const Text("Obligatory Prayers", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
               const SizedBox(height: 8),
               Card(
                 color: const Color(0xFF1E1E1E),
@@ -119,7 +121,7 @@ class DashboardScreen extends StatelessWidget {
               const SizedBox(height: 24),
 
               // Optional Prayers
-              const Text("Optional Prayers", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF3A9AD9))),
+              const Text("Optional Prayers", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
               const SizedBox(height: 8),
               Card(
                 color: const Color(0xFF1E1E1E),
@@ -305,8 +307,25 @@ class _AnalogClockPainter extends CustomPainter {
       canvas.drawLine(Offset(startX, startY), Offset(endX, endY), tickPaint);
     }
 
-    // Inner circle
-    canvas.drawCircle(center, radius * 0.76, Paint()..color = const Color(0xFF161616));
+    // Numbers
+    final textPainter = TextPainter(
+      textAlign: TextAlign.center,
+      textDirection: ui.TextDirection.ltr,
+    );
+    for (int i = 1; i <= 12; i++) {
+      final angle = (i * 30 - 90) * math.pi / 180;
+      final x = center.dx + (radius * 0.72) * math.cos(angle);
+      final y = center.dy + (radius * 0.72) * math.sin(angle);
+      
+      textPainter.text = TextSpan(
+        text: i.toString(),
+        style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+      );
+      textPainter.layout();
+      textPainter.paint(canvas, Offset(x - textPainter.width / 2, y - textPainter.height / 2));
+    }
+
+    // Inner circle (removed to match screenshot style, it was covering up some space)
 
     // Hands
     final hourAngle = (currentTime.hour % 12 + currentTime.minute / 60) * 30 * math.pi / 180 - math.pi / 2;
@@ -314,16 +333,19 @@ class _AnalogClockPainter extends CustomPainter {
     final secondAngle = (currentTime.second * 6) * math.pi / 180 - math.pi / 2;
 
     // Hour hand
-    final hourPaint = Paint()..color = Colors.white..strokeWidth = 5..strokeCap = StrokeCap.round;
-    canvas.drawLine(center, Offset(center.dx + radius * 0.42 * math.cos(hourAngle), center.dy + radius * 0.42 * math.sin(hourAngle)), hourPaint);
+    final hourPaint = Paint()..color = Colors.white..strokeWidth = 4..strokeCap = StrokeCap.round;
+    canvas.drawLine(center, Offset(center.dx + radius * 0.45 * math.cos(hourAngle), center.dy + radius * 0.45 * math.sin(hourAngle)), hourPaint);
 
     // Minute hand
-    final minutePaint = Paint()..color = primaryColor..strokeWidth = 3.5..strokeCap = StrokeCap.round;
-    canvas.drawLine(center, Offset(center.dx + radius * 0.60 * math.cos(minuteAngle), center.dy + radius * 0.60 * math.sin(minuteAngle)), minutePaint);
+    final minutePaint = Paint()..color = Colors.white..strokeWidth = 3..strokeCap = StrokeCap.round;
+    canvas.drawLine(center, Offset(center.dx + radius * 0.65 * math.cos(minuteAngle), center.dy + radius * 0.65 * math.sin(minuteAngle)), minutePaint);
 
     // Second hand
-    final secondPaint = Paint()..color = primaryColor.withOpacity(0.8)..strokeWidth = 1.5..strokeCap = StrokeCap.round;
-    canvas.drawLine(center, Offset(center.dx + radius * 0.68 * math.cos(secondAngle), center.dy + radius * 0.68 * math.sin(secondAngle)), secondPaint);
+    final secondPaint = Paint()..color = Colors.white54..strokeWidth = 1.5..strokeCap = StrokeCap.round;
+    canvas.drawLine(center, Offset(center.dx + radius * 0.70 * math.cos(secondAngle), center.dy + radius * 0.70 * math.sin(secondAngle)), secondPaint);
+    
+    // Minute hand circle
+    canvas.drawCircle(Offset(center.dx + radius * 0.65 * math.cos(minuteAngle), center.dy + radius * 0.65 * math.sin(minuteAngle)), 6, Paint()..color = Colors.white);
 
     // Center dot
     canvas.drawCircle(center, 5, Paint()..color = Colors.white);

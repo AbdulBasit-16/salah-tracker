@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'dashboard_screen.dart';
 import 'insights_screen.dart';
@@ -25,6 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _requestPermissions() async {
+    if (kIsWeb) return;
     Map<Permission, PermissionStatus> statuses = await [
       Permission.locationWhenInUse,
       Permission.notification,

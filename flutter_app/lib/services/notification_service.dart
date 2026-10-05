@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -7,13 +8,14 @@ class NotificationService {
   factory NotificationService() => _instance;
   NotificationService._internal();
 
-  final FlutterLocalNotificationsPlugin _flutterLocalNotificationsPlugin =
-      FlutterLocalNotificationsPlugin();
+  FlutterLocalNotificationsPlugin? _flutterLocalNotificationsPlugin;
 
   bool _isInitialized = false;
 
   Future<void> init() async {
+    if (kIsWeb) return;
     if (_isInitialized) return;
+    _flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
 
     tz.initializeTimeZones();
     tz.setLocalLocation(tz.getLocation('Asia/Karachi')); // Fallback, should be set based on device timezone ideally, but local timezone is used via tz.local
@@ -26,7 +28,7 @@ class NotificationService {
       android: initializationSettingsAndroid,
     );
 
-    await _flutterLocalNotificationsPlugin.initialize(
+    await _flutterLocalNotificationsPlugin!.initialize(
       initializationSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) {
         // Handle notification tap if needed
@@ -37,8 +39,9 @@ class NotificationService {
   }
 
   Future<void> schedulePrayerAlarms(List<Map<String, dynamic>> alarms) async {
+    if (kIsWeb) return;
     await init();
-    await _flutterLocalNotificationsPlugin.cancelAll();
+    await _flutterLocalNotificationsPlugin!.cancelAll();
 
     // Android 14+ requires exact alarm permission, but we handle it via permission_handler.
     const AndroidNotificationDetails androidPlatformChannelSpecifics =
@@ -62,7 +65,7 @@ class NotificationService {
       final DateTime time = alarm['time'];
 
       if (time.isAfter(DateTime.now())) {
-        await _flutterLocalNotificationsPlugin.zonedSchedule(
+        await _flutterLocalNotificationsPlugin!.zonedSchedule(
           id++,
           'Time for $prayerName',
           'It is time to offer your $prayerName salah.',
@@ -80,6 +83,6 @@ class NotificationService {
   }
 
   Future<void> cancelAll() async {
-    await _flutterLocalNotificationsPlugin.cancelAll();
+    await _flutterLocalNotificationsPlugin!.cancelAll();
   }
 }

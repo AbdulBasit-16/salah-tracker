@@ -9,6 +9,7 @@ import '../data/models/user_preferences.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '../services/notification_service.dart';
 
 class SalahProvider extends ChangeNotifier {
@@ -159,6 +160,9 @@ class SalahProvider extends ChangeNotifier {
   Future<void> fetchCurrentLocation() async {
     try {
       LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
       if (permission == LocationPermission.always || permission == LocationPermission.whileInUse) {
         Position position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.low);
         List<Placemark> placemarks = await placemarkFromCoordinates(position.latitude, position.longitude);
@@ -358,7 +362,7 @@ class SalahProvider extends ChangeNotifier {
         notifyListeners();
 
         // Update home widget every minute to save battery
-        if (s == 0 || s == 30) {
+        if (!kIsWeb && (s == 0 || s == 30)) {
            HomeWidget.saveWidgetData<String>('prayer_name', _nextPrayerName!);
            HomeWidget.saveWidgetData<String>('time_left', "${h.toString().padLeft(2, '0')}h ${m.toString().padLeft(2, '0')}m");
            HomeWidget.updateWidget(androidName: 'PrayerWidgetProvider');

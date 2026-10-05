@@ -1,0 +1,1 @@
+{"name": "salah-tracker", "version": "1.0.0", "scripts": {"dev": "cd flutter_app && flutter run -d chrome", "build": "cd flutter_app && flutter build web"}}
