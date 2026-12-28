@@ -4,8 +4,6 @@ import 'package:path/path.dart';
 import 'package:flutter/foundation.dart';
 import '../models/prayer_log.dart';
 import '../models/qaza_counter.dart';
-import '../models/quran_log.dart';
-import '../models/user.dart';
 import '../models/user_preferences.dart';
 
 // Conditional import for web localStorage

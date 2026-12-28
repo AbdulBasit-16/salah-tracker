@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'dart:convert';
-import 'package:flutter/services.dart' show rootBundle;
 import '../../providers/quran_provider.dart';
 import '../../data/models/surah_data.dart';
 

@@ -51,7 +51,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyA4Md3fYbkFVLgYdnQ2QxKlvxdGir1Bz5o',
-    appId: '1:580119553329:android:71423515150422e6657c10',
+    appId: '1:580119553329:android:950964c83d1628f8657c10',
     messagingSenderId: '580119553329',
     projectId: 'salahtrackerbybasit',
     storageBucket: 'salahtrackerbybasit.firebasestorage.app',
@@ -63,7 +63,7 @@ class DefaultFirebaseOptions {
     messagingSenderId: '580119553329',
     projectId: 'salahtrackerbybasit',
     storageBucket: 'salahtrackerbybasit.firebasestorage.app',
-    iosBundleId: 'com.example.flutterApp',
+    iosBundleId: 'salahtracker.app',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(
@@ -72,7 +72,7 @@ class DefaultFirebaseOptions {
     messagingSenderId: '580119553329',
     projectId: 'salahtrackerbybasit',
     storageBucket: 'salahtrackerbybasit.firebasestorage.app',
-    iosBundleId: 'com.example.flutterApp',
+    iosBundleId: 'salahtracker.app',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(

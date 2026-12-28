@@ -27,7 +27,7 @@ workflows:
       - name: Set up keystore.properties
         script: |
           cd flutter_app/android
-          echo "storePassword=$STORE_PASSWORD" >> keystore.properties
+          echo "storePassword=$STORE_PASSWORD" > keystore.properties
           echo "keyPassword=$KEY_PASSWORD" >> keystore.properties
           echo "keyAlias=$KEY_ALIAS" >> keystore.properties
           echo "storeFile=../keystore.jks" >> keystore.properties
@@ -48,3 +48,56 @@ workflows:
         credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
         track: internal # You can change this to 'production', 'beta', or 'alpha'
         submit_as_draft: false # Set to false to publish immediately
+
+  ios-testflight:
+    name: iOS Release to TestFlight
+    max_build_duration: 90
+    instance_type: mac_mini_m2
+    integrations:
+      # Configure this integration name in Codemagic UI -> Integrations -> App Store Connect
+      app_store_connect: codemagic
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: salahtracker.app
+      vars:
+        BUNDLE_ID: "salahtracker.app"
+        # Optional: set your numeric App Store Connect Apple ID in Codemagic UI to auto-increment build numbers
+        # APP_STORE_APPLE_ID: "1234567890"
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Get Flutter packages
+        script: |
+          cd flutter_app
+          flutter pub get
+      - name: Install CocoaPods dependencies
+        script: |
+          cd flutter_app/ios
+          pod install --repo-update
+      - name: Set up code signing settings on Xcode project
+        script: |
+          xcode-project use-profiles --project flutter_app/ios/Runner.xcodeproj
+      - name: Build iOS IPA
+        script: |
+          cd flutter_app
+          if [ -n "${APP_STORE_APPLE_ID:-}" ]; then
+            LATEST_BUILD=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 19)
+            BUILD_NUMBER=$((LATEST_BUILD + 1))
+            echo "Building with auto-incremented build number: $BUILD_NUMBER"
+            flutter build ipa --release \
+              --build-number="$BUILD_NUMBER" \
+              --export-options-plist=/Users/builder/export_options.plist
+          else
+            flutter build ipa --release \
+              --export-options-plist=/Users/builder/export_options.plist
+          fi
+    artifacts:
+      - flutter_app/build/ios/ipa/*.ipa
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false

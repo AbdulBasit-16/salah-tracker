@@ -161,8 +161,7 @@ class QuranProvider extends ChangeNotifier {
         }
       }
       _activeSurahVerses = versesList;
-    } catch (e) {
-      print("Error loading surah: $e");
+    } catch (_) {
       _activeSurahVerses = [];
     } finally {
       _isLoadingSurah = false;

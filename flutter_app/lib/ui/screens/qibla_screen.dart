@@ -1,9 +1,10 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:provider/provider.dart';
+import '../../providers/salah_provider.dart';
 
 class QiblaScreen extends StatefulWidget {
   const QiblaScreen({super.key});
@@ -15,8 +16,8 @@ class QiblaScreen extends StatefulWidget {
 class _QiblaScreenState extends State<QiblaScreen> {
   bool _hasPermissions = false;
   bool _isLocationServiceEnabled = true;
-  Position? _currentPosition;
-  double _qiblaAngle = 0.0;
+  double _qiblaBearingDegrees = 244.0;
+  double _distanceToKaabaKm = 794.5;
   bool _isLoadingLocation = false;
 
   @override
@@ -46,255 +47,409 @@ class _QiblaScreenState extends State<QiblaScreen> {
       Position? position;
       try {
         position = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.medium,
-          timeLimit: const Duration(seconds: 5),
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 5),
+          ),
         );
-      } catch (e) {
+      } catch (_) {
         position = await Geolocator.getLastKnownPosition();
       }
       
       if (position == null) {
+        if (mounted) {
+          final provider = Provider.of<SalahProvider>(context, listen: false);
+          if (provider.userPreferences.latitude != 0.0) {
+            position = Position(
+              longitude: provider.userPreferences.longitude,
+              latitude: provider.userPreferences.latitude,
+              timestamp: DateTime.now(),
+              accuracy: 0.0,
+              altitude: 0.0,
+              altitudeAccuracy: 0.0,
+              heading: 0.0,
+              headingAccuracy: 0.0,
+              speed: 0.0,
+              speedAccuracy: 0.0,
+            );
+          }
+        }
+      }
+
+      if (position != null) {
+        // Makkah coordinates
+        const double makkahLat = 21.422487;
+        const double makkahLng = 39.826206;
+        
+        double bearing = Geolocator.bearingBetween(
+          position.latitude, position.longitude, makkahLat, makkahLng,
+        );
+        if (bearing < 0) bearing += 360;
+
+        double distance = Geolocator.distanceBetween(
+          position.latitude, position.longitude, makkahLat, makkahLng,
+        ) / 1000.0;
+
+        if (mounted) {
+          setState(() {
+            _qiblaBearingDegrees = bearing;
+            _distanceToKaabaKm = distance;
+            _isLoadingLocation = false;
+          });
+        }
+      } else {
         if (mounted) setState(() => _isLoadingLocation = false);
-        return;
       }
-      
-      // Makkah coordinates
-      const double makkahLat = 21.422487;
-      const double makkahLng = 39.826206;
-      
-      double bearing = Geolocator.bearingBetween(
-          position.latitude, position.longitude, makkahLat, makkahLng);
-          
-      if (mounted) {
-        setState(() {
-          _currentPosition = position;
-          _qiblaAngle = bearing * (math.pi / 180);
-          _isLoadingLocation = false;
-        });
-      }
-    } catch (e) {
-      print("Error getting location: $e");
-      if (mounted) {
-        setState(() => _isLoadingLocation = false);
-      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingLocation = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: const Color(0xFF0E0E10),
       appBar: AppBar(
-        title: const Text('Qibla Compass', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: const Color(0xFF121212),
+        title: const Text('Qibla Compass', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+        backgroundColor: const Color(0xFF0E0E10),
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
-        centerTitle: true,
+        iconTheme: const IconThemeData(color: Colors.white),
       ),
-      body: Builder(builder: (context) {
-        if (!_isLocationServiceEnabled) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.location_off, size: 64, color: Colors.white54),
-                const SizedBox(height: 16),
-                const Text("GPS is disabled", style: TextStyle(color: Colors.white, fontSize: 18)),
-                const SizedBox(height: 8),
-                const Text("Please enable location services to use the compass.", style: TextStyle(color: Colors.white70)),
-                const SizedBox(height: 24),
-                ElevatedButton(
-                  child: const Text('Open Location Settings'),
-                  onPressed: () async {
-                    await Geolocator.openLocationSettings();
-                    _fetchPermissionStatus();
-                  },
-                ),
-              ],
-            ),
-          );
-        }
+      body: Consumer<SalahProvider>(
+        builder: (context, provider, child) {
+          final city = provider.userPreferences.selectedCity.isEmpty
+              ? "حي الملز"
+              : provider.userPreferences.selectedCity;
 
-        if (_hasPermissions) {
+          if (!_isLocationServiceEnabled) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.location_off, size: 64, color: Colors.white54),
+                  const SizedBox(height: 16),
+                  const Text("GPS is disabled", style: TextStyle(color: Colors.white, fontSize: 18)),
+                  const SizedBox(height: 8),
+                  const Text("Please enable location services to use the compass.", style: TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 24),
+                  ElevatedButton(
+                    onPressed: () async {
+                      await Geolocator.openLocationSettings();
+                      _fetchPermissionStatus();
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: Colors.black,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Text('Open Location Settings'),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          if (!_hasPermissions) {
+            return Center(
+              child: ElevatedButton(
+                onPressed: () {
+                  Permission.locationWhenInUse.request().then((_) {
+                    _fetchPermissionStatus();
+                  });
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Allow Location Permission'),
+              ),
+            );
+          }
+
           if (_isLoadingLocation) {
             return const Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  CircularProgressIndicator(),
+                  CircularProgressIndicator(color: Color(0xFF3A9AD9)),
                   SizedBox(height: 16),
                   Text("Locating Qibla...", style: TextStyle(color: Colors.white70)),
                 ],
               ),
             );
           }
-          return Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text(
-                "Point your phone towards Makkah",
-                style: TextStyle(color: Colors.white70, fontSize: 16),
-              ),
-              const SizedBox(height: 48),
-              Center(
-                child: StreamBuilder<CompassEvent>(
-                  stream: FlutterCompass.events,
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return Text('Error reading heading: ${snapshot.error}');
-                    }
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    double? direction = snapshot.data?.heading;
-                    if (direction == null) {
-                      return const Center(child: Text("Device does not have sensors !", style: TextStyle(color: Colors.white)));
-                    }
-                    
-                    return Transform.rotate(
-                      angle: (direction * (math.pi / 180) * -1),
-                      child: SizedBox(
-                        width: 300,
-                        height: 300,
-                        child: CustomPaint(
-                          painter: _CompassPainter(
-                            qiblaAngle: _qiblaAngle,
-                          ),
+
+          return StreamBuilder<CompassEvent>(
+            stream: FlutterCompass.events,
+            builder: (context, snapshot) {
+              double heading = snapshot.data?.heading ?? 0.0;
+              if (heading < 0) heading += 360;
+
+              // Angular difference between heading and Qibla
+              double diff = (heading - _qiblaBearingDegrees).abs();
+              if (diff > 180) diff = 360 - diff;
+              final isAligned = diff < 3.5;
+
+              return ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                children: [
+                  // Top City & Kaaba Distance Card
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF19191C),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.white10),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Current City: $city",
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.white),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          "Distance to Kaaba: ${_distanceToKaabaKm.toStringAsFixed(1)} km",
+                          style: const TextStyle(color: Colors.white70, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 36),
+
+                  // Compass Center Dial
+                  Center(
+                    child: SizedBox(
+                      width: 290,
+                      height: 290,
+                      child: CustomPaint(
+                        painter: _QiblaCompassPainter(
+                          headingDegrees: heading,
+                          qiblaBearingDegrees: _qiblaBearingDegrees,
+                          isAligned: isAligned,
                         ),
                       ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 64),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF3A9AD9).withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.explore, color: Color(0xFF3A9AD9)),
-                    const SizedBox(width: 8),
-                    Text(
-                      "Qibla is ${(_qiblaAngle * 180 / math.pi).toStringAsFixed(1)}° from North",
-                      style: const TextStyle(color: Color(0xFF3A9AD9), fontWeight: FontWeight.bold, fontSize: 16),
                     ),
-                  ],
-                ),
-              ),
-            ],
+                  ),
+
+                  const SizedBox(height: 36),
+
+                  // Alignment Feedback
+                  Center(
+                    child: Text(
+                      isAligned ? "Aligned with Qibla!" : "Rotate phone towards Kaaba",
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: isAligned ? const Color(0xFF00E676) : Colors.white70,
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 32),
+
+                  // Telemetry Stats Row
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      Column(
+                        children: [
+                          const Text(
+                            "Phone Heading",
+                            style: TextStyle(color: Colors.white54, fontSize: 14, fontWeight: FontWeight.w500),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            "${heading.toInt()}°",
+                            style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                      Column(
+                        children: [
+                          const Text(
+                            "Qibla Angle",
+                            style: TextStyle(color: Colors.white54, fontSize: 14, fontWeight: FontWeight.w500),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            "${_qiblaBearingDegrees.toInt()}°",
+                            style: const TextStyle(color: Color(0xFF00E676), fontSize: 28, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              );
+            },
           );
-        } else {
-          return Center(
-            child: ElevatedButton(
-              child: const Text('Request Permissions'),
-              onPressed: () {
-                Permission.locationWhenInUse.request().then((ignored) {
-                  _fetchPermissionStatus();
-                });
-              },
-            ),
-          );
-        }
-      }),
+        },
+      ),
     );
   }
 }
 
-class _CompassPainter extends CustomPainter {
-  final double qiblaAngle;
+class _QiblaCompassPainter extends CustomPainter {
+  final double headingDegrees;
+  final double qiblaBearingDegrees;
+  final bool isAligned;
 
-  _CompassPainter({required this.qiblaAngle});
+  _QiblaCompassPainter({
+    required this.headingDegrees,
+    required this.qiblaBearingDegrees,
+    required this.isAligned,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2;
 
-    // Outer ring
-    final outerRingPaint = Paint()
-      ..color = const Color(0xFF1E1E1E)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 12;
-    canvas.drawCircle(center, radius - 6, outerRingPaint);
-
-    // Inner background
+    // Dark Radar Background Dial
     final bgPaint = Paint()
-      ..shader = RadialGradient(
-        colors: [const Color(0xFF1A1A1A), const Color(0xFF121212)],
+      ..shader = const RadialGradient(
+        colors: [Color(0xFF0F261B), Color(0xFF0A140F), Color(0xFF070B08)],
       ).createShader(Rect.fromCircle(center: center, radius: radius));
-    canvas.drawCircle(center, radius - 12, bgPaint);
+    canvas.drawCircle(center, radius - 4, bgPaint);
 
-    // Ticks
-    final tickPaint = Paint()..strokeWidth = 2;
-    for (int i = 0; i < 360; i += 15) {
-      final angle = i * math.pi / 180 - math.pi / 2;
-      final isMajor = i % 90 == 0;
-      final tickLength = isMajor ? 16.0 : 8.0;
-      tickPaint.color = isMajor ? Colors.white : Colors.white24;
-      tickPaint.strokeWidth = isMajor ? 3 : 1.5;
-      
-      final startX = center.dx + (radius - 12 - tickLength) * math.cos(angle);
-      final startY = center.dy + (radius - 12 - tickLength) * math.sin(angle);
-      final endX = center.dx + (radius - 12) * math.cos(angle);
-      final endY = center.dy + (radius - 12) * math.sin(angle);
-      
+    // Radar Concentric Circles
+    final radarPaint = Paint()
+      ..color = const Color(0xFF1E4634)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    canvas.drawCircle(center, radius * 0.40, radarPaint);
+    canvas.drawCircle(center, radius * 0.70, radarPaint);
+    canvas.drawCircle(center, radius - 12, radarPaint);
+
+    // Crosshairs
+    canvas.drawLine(
+      Offset(center.dx, center.dy - radius + 12),
+      Offset(center.dx, center.dy + radius - 12),
+      radarPaint,
+    );
+    canvas.drawLine(
+      Offset(center.dx - radius + 12, center.dy),
+      Offset(center.dx + radius - 12, center.dy),
+      radarPaint,
+    );
+
+    // Compass Ring with Degree Ticks that rotate with phone heading
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-headingDegrees * math.pi / 180);
+
+    final tickPaint = Paint()..strokeCap = StrokeCap.round;
+    for (int deg = 0; deg < 360; deg += 6) {
+      final rad = deg * math.pi / 180;
+      final isCardinal = deg % 90 == 0;
+      final isMajor = deg % 30 == 0;
+      final tickLen = isCardinal ? 14.0 : (isMajor ? 9.0 : 5.0);
+
+      tickPaint.color = isCardinal ? Colors.white : Colors.white30;
+      tickPaint.strokeWidth = isCardinal ? 2.5 : (isMajor ? 1.5 : 1.0);
+
+      final startX = (radius - 12 - tickLen) * math.sin(rad);
+      final startY = -(radius - 12 - tickLen) * math.cos(rad);
+      final endX = (radius - 12) * math.sin(rad);
+      final endY = -(radius - 12) * math.cos(rad);
+
       canvas.drawLine(Offset(startX, startY), Offset(endX, endY), tickPaint);
     }
 
-    // N, E, S, W Labels
-    _drawText(canvas, "N", center.dx, center.dy - radius + 36, Colors.redAccent, 24);
-    _drawText(canvas, "E", center.dx + radius - 36, center.dy, Colors.white70, 20);
-    _drawText(canvas, "S", center.dx, center.dy + radius - 36, Colors.white70, 20);
-    _drawText(canvas, "W", center.dx - radius + 36, center.dy, Colors.white70, 20);
+    // Cardinal Labels N, E, S, W
+    _drawCardinal(canvas, "N", 0, -(radius - 32), const Color(0xFFFF5252), 18);
+    _drawCardinal(canvas, "E", radius - 32, 0, Colors.white70, 16);
+    _drawCardinal(canvas, "S", 0, radius - 32, Colors.white70, 16);
+    _drawCardinal(canvas, "W", -(radius - 32), 0, Colors.white70, 16);
 
-    // Qibla Indicator (Kaaba icon or pointer)
-    final qiblaPaint = Paint()
-      ..color = const Color(0xFF3A9AD9)
+    // Kaaba Pointer Needle (Fixed at Qibla Bearing relative to North)
+    final qiblaRad = qiblaBearingDegrees * math.pi / 180;
+    final needlePaint = Paint()
+      ..color = const Color(0xFF00E676)
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round;
+
+    final kaabaTarget = Offset(
+      (radius * 0.76) * math.sin(qiblaRad),
+      -(radius * 0.76) * math.cos(qiblaRad),
+    );
+
+    // Glowing needle line towards Kaaba
+    canvas.drawLine(Offset.zero, kaabaTarget, needlePaint);
+
+    // Kaaba Arrowhead
+    final arrowPaint = Paint()
+      ..color = const Color(0xFF00E676)
       ..style = PaintingStyle.fill;
-    
-    final qX = center.dx + (radius - 12) * math.cos(qiblaAngle - math.pi / 2);
-    final qY = center.dy + (radius - 12) * math.sin(qiblaAngle - math.pi / 2);
-    canvas.drawCircle(Offset(qX, qY), 6, qiblaPaint);
+    final arrowPath = Path();
+    final arrowTip = Offset((radius - 18) * math.sin(qiblaRad), -(radius - 18) * math.cos(qiblaRad));
+    final arrowBaseL = Offset((radius - 34) * math.sin(qiblaRad - 0.08), -(radius - 34) * math.cos(qiblaRad - 0.08));
+    final arrowBaseR = Offset((radius - 34) * math.sin(qiblaRad + 0.08), -(radius - 34) * math.cos(qiblaRad + 0.08));
+    arrowPath.moveTo(arrowTip.dx, arrowTip.dy);
+    arrowPath.lineTo(arrowBaseL.dx, arrowBaseL.dy);
+    arrowPath.lineTo(arrowBaseR.dx, arrowBaseR.dy);
+    arrowPath.close();
+    canvas.drawPath(arrowPath, arrowPaint);
 
-    // Compass Needle
-    final needlePath = Path();
-    
-    // North pointing needle (Red)
-    needlePath.moveTo(center.dx - 10, center.dy);
-    needlePath.lineTo(center.dx, center.dy - radius * 0.6);
-    needlePath.lineTo(center.dx + 10, center.dy);
-    needlePath.close();
-    canvas.drawPath(needlePath, Paint()..color = Colors.redAccent);
+    // Kaaba Icon Cube on needle
+    final kaabaBoxCenter = Offset((radius * 0.52) * math.sin(qiblaRad), -(radius * 0.52) * math.cos(qiblaRad));
+    final kaabaRect = Rect.fromCenter(center: kaabaBoxCenter, width: 22, height: 22);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(kaabaRect, const Radius.circular(3)),
+      Paint()..color = const Color(0xFF121214),
+    );
+    // Gold Kiswah band
+    canvas.drawRect(
+      Rect.fromLTWH(kaabaRect.left, kaabaRect.top + 4, 22, 3),
+      Paint()..color = const Color(0xFFFFD700),
+    );
+    // Kaaba border
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(kaabaRect, const Radius.circular(3)),
+      Paint()
+        ..color = Colors.white70
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
 
-    // South pointing needle (White)
-    final southPath = Path();
-    southPath.moveTo(center.dx - 10, center.dy);
-    southPath.lineTo(center.dx, center.dy + radius * 0.6);
-    southPath.lineTo(center.dx + 10, center.dy);
-    southPath.close();
-    canvas.drawPath(southPath, Paint()..color = Colors.white);
+    canvas.restore();
 
-    // Center pin
-    canvas.drawCircle(center, 12, Paint()..color = const Color(0xFF2A2A2A));
+    // Phone Heading Pointer at top (12 o'clock)
+    final topPointerPaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill;
+    final topPath = Path()
+      ..moveTo(center.dx, center.dy - radius + 2)
+      ..lineTo(center.dx - 7, center.dy - radius + 15)
+      ..lineTo(center.dx + 7, center.dy - radius + 15)
+      ..close();
+    canvas.drawPath(topPath, topPointerPaint);
+
+    // Center pivot dot
     canvas.drawCircle(center, 6, Paint()..color = Colors.white);
+    canvas.drawCircle(center, 3, Paint()..color = isAligned ? const Color(0xFF00E676) : const Color(0xFF1E2832));
   }
 
-  void _drawText(Canvas canvas, String text, double x, double y, Color color, double size) {
-    final textSpan = TextSpan(
-      text: text,
-      style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.bold),
-    );
-    final textPainter = TextPainter(
-      text: textSpan,
+  void _drawCardinal(Canvas canvas, String text, double x, double y, Color color, double fontSize) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(color: color, fontSize: fontSize, fontWeight: FontWeight.bold),
+      ),
+      textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
     );
-    textPainter.layout();
-    textPainter.paint(canvas, Offset(x - textPainter.width / 2, y - textPainter.height / 2));
+    tp.layout();
+    tp.paint(canvas, Offset(x - tp.width / 2, y - tp.height / 2));
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _QiblaCompassPainter oldDelegate) => true;
 }

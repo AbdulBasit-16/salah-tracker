@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../data/calculator/prayer_time_calculator.dart';
@@ -9,7 +10,7 @@ import '../data/models/user_preferences.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:home_widget/home_widget.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import '../services/notification_service.dart';
 
 class SalahProvider extends ChangeNotifier {
@@ -25,7 +26,7 @@ class SalahProvider extends ChangeNotifier {
   List<PrayerLog> _todayPrayerLogs = [];
   List<PrayerLog> get todayPrayerLogs => _todayPrayerLogs;
 
-  List<PrayerLog> _last7DaysPrayerLogs = [];
+  final List<PrayerLog> _last7DaysPrayerLogs = [];
   List<PrayerLog> get last7DaysPrayerLogs => _last7DaysPrayerLogs;
 
   PrayerTimes? _todayPrayerTimes;
@@ -37,8 +38,17 @@ class SalahProvider extends ChangeNotifier {
   String? _nextPrayerName;
   String? get nextPrayerName => _nextPrayerName;
 
+  String? _nextPrayerTimeStr;
+  String? get nextPrayerTimeStr => _nextPrayerTimeStr;
+
   String? _timeLeftStr;
   String? get timeLeftStr => _timeLeftStr;
+
+  double _clockArcStartAngle = 0.0;
+  double get clockArcStartAngle => _clockArcStartAngle;
+
+  double _clockArcSweepAngle = 0.0;
+  double get clockArcSweepAngle => _clockArcSweepAngle;
 
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
@@ -56,7 +66,6 @@ class SalahProvider extends ChangeNotifier {
       await _loadQazaBalances();
       _startCountdownTicker();
       await _checkAndProcessMissedDays();
-      // Try to fetch location if permissions are already granted
       await fetchCurrentLocation();
     } catch (e) {
       _errorMessage = e.toString();
@@ -151,7 +160,7 @@ class SalahProvider extends ChangeNotifier {
       juristic: juristic,
     );
     
-    // Only schedule if it's calculating for today
+    // Only schedule if calculating for today
     if (date.year == DateTime.now().year && date.month == DateTime.now().month && date.day == DateTime.now().day) {
       _scheduleUpcomingAlarms();
     }
@@ -164,12 +173,14 @@ class SalahProvider extends ChangeNotifier {
         permission = await Geolocator.requestPermission();
       }
       if (permission == LocationPermission.always || permission == LocationPermission.whileInUse) {
-        Position position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.low);
+        Position position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
+        );
         List<Placemark> placemarks = await placemarkFromCoordinates(position.latitude, position.longitude);
         
-        String city = "Unknown";
+        String city = " حي الملز";
         if (placemarks.isNotEmpty) {
-          city = placemarks.first.locality ?? placemarks.first.subAdministrativeArea ?? placemarks.first.administrativeArea ?? "Unknown";
+          city = placemarks.first.subLocality ?? placemarks.first.locality ?? placemarks.first.subAdministrativeArea ?? placemarks.first.administrativeArea ?? "Unknown";
         }
 
         _userPreferences = UserPreferences(
@@ -199,9 +210,148 @@ class SalahProvider extends ChangeNotifier {
         _calculateTimesForDate(_currentDate);
         notifyListeners();
       }
-    } catch (e) {
-      print("Could not fetch location: \$e");
+    } catch (_) {
+      // Fallback silently
     }
+  }
+
+  Future<void> updateCityManually(String city, double lat, double lng, double timezone) async {
+    _userPreferences = UserPreferences(
+      id: _userPreferences.id,
+      calculationMethod: _userPreferences.calculationMethod,
+      juristicMethod: _userPreferences.juristicMethod,
+      latitude: lat,
+      longitude: lng,
+      timezoneOffset: timezone,
+      selectedCity: city,
+      fajrNotifEnabled: _userPreferences.fajrNotifEnabled,
+      dhuhrNotifEnabled: _userPreferences.dhuhrNotifEnabled,
+      asrNotifEnabled: _userPreferences.asrNotifEnabled,
+      maghribNotifEnabled: _userPreferences.maghribNotifEnabled,
+      ishaNotifEnabled: _userPreferences.ishaNotifEnabled,
+      missedPrayerRemindersEnabled: _userPreferences.missedPrayerRemindersEnabled,
+      postSalahRecitationEnabled: _userPreferences.postSalahRecitationEnabled,
+      themeName: _userPreferences.themeName,
+      quranScript: _userPreferences.quranScript,
+      showEnglishTranslation: _userPreferences.showEnglishTranslation,
+      showUrduTranslation: _userPreferences.showUrduTranslation,
+      hijriAdjustment: _userPreferences.hijriAdjustment,
+      lastActiveDate: _userPreferences.lastActiveDate,
+    );
+    await _dbHelper.updateUserPreferences(_userPreferences);
+    _calculateTimesForDate(_currentDate);
+    notifyListeners();
+  }
+
+  Future<void> updateCalculationMethod(String method) async {
+    _userPreferences = UserPreferences(
+      id: _userPreferences.id,
+      calculationMethod: method,
+      juristicMethod: _userPreferences.juristicMethod,
+      latitude: _userPreferences.latitude,
+      longitude: _userPreferences.longitude,
+      timezoneOffset: _userPreferences.timezoneOffset,
+      selectedCity: _userPreferences.selectedCity,
+      fajrNotifEnabled: _userPreferences.fajrNotifEnabled,
+      dhuhrNotifEnabled: _userPreferences.dhuhrNotifEnabled,
+      asrNotifEnabled: _userPreferences.asrNotifEnabled,
+      maghribNotifEnabled: _userPreferences.maghribNotifEnabled,
+      ishaNotifEnabled: _userPreferences.ishaNotifEnabled,
+      missedPrayerRemindersEnabled: _userPreferences.missedPrayerRemindersEnabled,
+      postSalahRecitationEnabled: _userPreferences.postSalahRecitationEnabled,
+      themeName: _userPreferences.themeName,
+      quranScript: _userPreferences.quranScript,
+      showEnglishTranslation: _userPreferences.showEnglishTranslation,
+      showUrduTranslation: _userPreferences.showUrduTranslation,
+      hijriAdjustment: _userPreferences.hijriAdjustment,
+      lastActiveDate: _userPreferences.lastActiveDate,
+    );
+    await _dbHelper.updateUserPreferences(_userPreferences);
+    _calculateTimesForDate(_currentDate);
+    notifyListeners();
+  }
+
+  Future<void> updateJuristicMethod(String juristic) async {
+    _userPreferences = UserPreferences(
+      id: _userPreferences.id,
+      calculationMethod: _userPreferences.calculationMethod,
+      juristicMethod: juristic,
+      latitude: _userPreferences.latitude,
+      longitude: _userPreferences.longitude,
+      timezoneOffset: _userPreferences.timezoneOffset,
+      selectedCity: _userPreferences.selectedCity,
+      fajrNotifEnabled: _userPreferences.fajrNotifEnabled,
+      dhuhrNotifEnabled: _userPreferences.dhuhrNotifEnabled,
+      asrNotifEnabled: _userPreferences.asrNotifEnabled,
+      maghribNotifEnabled: _userPreferences.maghribNotifEnabled,
+      ishaNotifEnabled: _userPreferences.ishaNotifEnabled,
+      missedPrayerRemindersEnabled: _userPreferences.missedPrayerRemindersEnabled,
+      postSalahRecitationEnabled: _userPreferences.postSalahRecitationEnabled,
+      themeName: _userPreferences.themeName,
+      quranScript: _userPreferences.quranScript,
+      showEnglishTranslation: _userPreferences.showEnglishTranslation,
+      showUrduTranslation: _userPreferences.showUrduTranslation,
+      hijriAdjustment: _userPreferences.hijriAdjustment,
+      lastActiveDate: _userPreferences.lastActiveDate,
+    );
+    await _dbHelper.updateUserPreferences(_userPreferences);
+    _calculateTimesForDate(_currentDate);
+    notifyListeners();
+  }
+
+  Future<void> updateHijriAdjustment(int days) async {
+    _userPreferences = UserPreferences(
+      id: _userPreferences.id,
+      calculationMethod: _userPreferences.calculationMethod,
+      juristicMethod: _userPreferences.juristicMethod,
+      latitude: _userPreferences.latitude,
+      longitude: _userPreferences.longitude,
+      timezoneOffset: _userPreferences.timezoneOffset,
+      selectedCity: _userPreferences.selectedCity,
+      fajrNotifEnabled: _userPreferences.fajrNotifEnabled,
+      dhuhrNotifEnabled: _userPreferences.dhuhrNotifEnabled,
+      asrNotifEnabled: _userPreferences.asrNotifEnabled,
+      maghribNotifEnabled: _userPreferences.maghribNotifEnabled,
+      ishaNotifEnabled: _userPreferences.ishaNotifEnabled,
+      missedPrayerRemindersEnabled: _userPreferences.missedPrayerRemindersEnabled,
+      postSalahRecitationEnabled: _userPreferences.postSalahRecitationEnabled,
+      themeName: _userPreferences.themeName,
+      quranScript: _userPreferences.quranScript,
+      showEnglishTranslation: _userPreferences.showEnglishTranslation,
+      showUrduTranslation: _userPreferences.showUrduTranslation,
+      hijriAdjustment: days,
+      lastActiveDate: _userPreferences.lastActiveDate,
+    );
+    await _dbHelper.updateUserPreferences(_userPreferences);
+    notifyListeners();
+  }
+
+  Future<void> updateNotificationSetting(String key, bool enabled) async {
+    _userPreferences = UserPreferences(
+      id: _userPreferences.id,
+      calculationMethod: _userPreferences.calculationMethod,
+      juristicMethod: _userPreferences.juristicMethod,
+      latitude: _userPreferences.latitude,
+      longitude: _userPreferences.longitude,
+      timezoneOffset: _userPreferences.timezoneOffset,
+      selectedCity: _userPreferences.selectedCity,
+      fajrNotifEnabled: key == 'fajr' ? enabled : _userPreferences.fajrNotifEnabled,
+      dhuhrNotifEnabled: key == 'dhuhr' ? enabled : _userPreferences.dhuhrNotifEnabled,
+      asrNotifEnabled: key == 'asr' ? enabled : _userPreferences.asrNotifEnabled,
+      maghribNotifEnabled: key == 'maghrib' ? enabled : _userPreferences.maghribNotifEnabled,
+      ishaNotifEnabled: key == 'isha' ? enabled : _userPreferences.ishaNotifEnabled,
+      missedPrayerRemindersEnabled: key == 'missed' ? enabled : _userPreferences.missedPrayerRemindersEnabled,
+      postSalahRecitationEnabled: key == 'post' ? enabled : _userPreferences.postSalahRecitationEnabled,
+      themeName: _userPreferences.themeName,
+      quranScript: _userPreferences.quranScript,
+      showEnglishTranslation: _userPreferences.showEnglishTranslation,
+      showUrduTranslation: _userPreferences.showUrduTranslation,
+      hijriAdjustment: _userPreferences.hijriAdjustment,
+      lastActiveDate: _userPreferences.lastActiveDate,
+    );
+    await _dbHelper.updateUserPreferences(_userPreferences);
+    _scheduleUpcomingAlarms();
+    notifyListeners();
   }
 
   Future<void> _scheduleUpcomingAlarms() async {
@@ -217,7 +367,6 @@ class SalahProvider extends ChangeNotifier {
       orElse: () => JuristicMethod.standard,
     );
 
-    // Schedule for the next 7 days
     for (int i = 0; i < 7; i++) {
       DateTime targetDate = now.add(Duration(days: i));
       PrayerTimes pt = _calculator.calculate(
@@ -274,7 +423,6 @@ class SalahProvider extends ChangeNotifier {
       }
     }
 
-    // Refresh data
     await _loadDataForDate(_currentDate);
     await _loadQazaBalances();
   }
@@ -307,13 +455,77 @@ class SalahProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> incrementQaza(String prayerName) async {
+    await _incrementQaza(prayerName);
+    await _loadQazaBalances();
+  }
+
+  Future<void> decrementQaza(String prayerName) async {
+    await _decrementQaza(prayerName);
+    await _loadQazaBalances();
+  }
+
+  String? getPrayerTimeString(String prayerName) {
+    if (_todayPrayerTimes == null) return null;
+    final now = _currentDate;
+    DateTime dt;
+    switch (prayerName) {
+      case 'Fajr':
+        dt = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.fajr.hour, _todayPrayerTimes!.fajr.minute);
+        break;
+      case 'Sunrise':
+        dt = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.sunrise.hour, _todayPrayerTimes!.sunrise.minute);
+        break;
+      case 'Dhuhr':
+        dt = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.dhuhr.hour, _todayPrayerTimes!.dhuhr.minute);
+        break;
+      case 'Asr':
+        dt = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.asr.hour, _todayPrayerTimes!.asr.minute);
+        break;
+      case 'Maghrib':
+        dt = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.maghrib.hour, _todayPrayerTimes!.maghrib.minute);
+        break;
+      case 'Isha':
+        dt = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.isha.hour, _todayPrayerTimes!.isha.minute);
+        break;
+      default:
+        return null;
+    }
+    return DateFormat('hh:mm a').format(dt).toLowerCase();
+  }
+
+  bool isPrayerUpcoming(String prayerName) {
+    if (_todayPrayerTimes == null) return false;
+    final now = DateTime.now();
+    DateTime dt;
+    switch (prayerName) {
+      case 'Fajr':
+        dt = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.fajr.hour, _todayPrayerTimes!.fajr.minute);
+        break;
+      case 'Dhuhr':
+        dt = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.dhuhr.hour, _todayPrayerTimes!.dhuhr.minute);
+        break;
+      case 'Asr':
+        dt = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.asr.hour, _todayPrayerTimes!.asr.minute);
+        break;
+      case 'Maghrib':
+        dt = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.maghrib.hour, _todayPrayerTimes!.maghrib.minute);
+        break;
+      case 'Isha':
+        dt = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.isha.hour, _todayPrayerTimes!.isha.minute);
+        break;
+      default:
+        return false;
+    }
+    return now.isBefore(dt);
+  }
+
   void _startCountdownTicker() {
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_todayPrayerTimes == null) return;
       
       final now = DateTime.now();
       
-      // We need tomorrow's times for Isha -> Fajr wrap around
       final tomorrow = now.add(const Duration(days: 1));
       CalculationMethod method = CalculationMethod.values.firstWhere(
         (e) => e.name.toUpperCase() == _userPreferences.calculationMethod,
@@ -344,28 +556,53 @@ class SalahProvider extends ChangeNotifier {
         {"name": "Fajr (Tomorrow)", "time": DateTime(tomorrow.year, tomorrow.month, tomorrow.day, tomorrowTimes.fajr.hour, tomorrowTimes.fajr.minute)},
       ];
 
-      Map<String, dynamic>? nextPrayer;
-      for (var p in prayerList) {
-        if ((p["time"] as DateTime).isAfter(now)) {
-          nextPrayer = p;
+      int nextIndex = -1;
+      for (int i = 0; i < prayerList.length; i++) {
+        if ((prayerList[i]["time"] as DateTime).isAfter(now)) {
+          nextIndex = i;
           break;
         }
       }
 
-      if (nextPrayer != null) {
-        final diff = (nextPrayer["time"] as DateTime).difference(now);
+      if (nextIndex != -1) {
+        final nextPrayer = prayerList[nextIndex];
+        final nextTime = nextPrayer["time"] as DateTime;
+        final diff = nextTime.difference(now);
         final h = diff.inHours;
         final m = diff.inMinutes % 60;
         final s = diff.inSeconds % 60;
         _nextPrayerName = nextPrayer["name"] as String;
+        _nextPrayerTimeStr = DateFormat('hh:mm a').format(nextTime).toLowerCase();
         _timeLeftStr = "${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}";
+
+        // Calculate arc on the 12-hour analog clock
+        DateTime prevTime;
+        if (nextIndex > 0) {
+          prevTime = prayerList[nextIndex - 1]["time"] as DateTime;
+        } else {
+          prevTime = DateTime(now.year, now.month, now.day, _todayPrayerTimes!.isha.hour, _todayPrayerTimes!.isha.minute).subtract(const Duration(days: 1));
+        }
+
+        double startH = (prevTime.hour % 12) + (prevTime.minute / 60.0);
+        double endH = (nextTime.hour % 12) + (nextTime.minute / 60.0);
+
+        _clockArcStartAngle = (startH / 12.0) * 2 * math.pi - (math.pi / 2);
+        double endAngle = (endH / 12.0) * 2 * math.pi - (math.pi / 2);
+        double sweep = endAngle - _clockArcStartAngle;
+        if (sweep <= 0) sweep += 2 * math.pi;
+        _clockArcSweepAngle = sweep;
+
         notifyListeners();
 
-        // Update home widget every minute to save battery
-        if (!kIsWeb && (s == 0 || s == 30)) {
-           HomeWidget.saveWidgetData<String>('prayer_name', _nextPrayerName!);
-           HomeWidget.saveWidgetData<String>('time_left', "${h.toString().padLeft(2, '0')}h ${m.toString().padLeft(2, '0')}m");
-           HomeWidget.updateWidget(androidName: 'PrayerWidgetProvider');
+        // Update home widget every 30s/minute (Android home widget only)
+        if (!kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.android &&
+            (s == 0 || s == 30)) {
+          HomeWidget.saveWidgetData<String>('prayer_name', _nextPrayerName!);
+          HomeWidget.saveWidgetData<String>(
+              'time_left',
+              "${h.toString().padLeft(2, '0')}h ${m.toString().padLeft(2, '0')}m");
+          HomeWidget.updateWidget(androidName: 'PrayerWidgetProvider');
         }
       }
     });
@@ -421,7 +658,7 @@ class SalahProvider extends ChangeNotifier {
           }
           checkDate = checkDate.add(const Duration(days: 1));
         }
-      } catch (e) {
+      } catch (_) {
         // Ignore parsing errors
       }
     }
@@ -453,7 +690,7 @@ class SalahProvider extends ChangeNotifier {
 
   bool isPrayerTimePassed(String prayerName) {
     if (_todayPrayerTimes == null || DateFormat('yyyy-MM-dd').format(_currentDate) != DateFormat('yyyy-MM-dd').format(DateTime.now())) {
-      return true; // Allow logging for past or future dates selected explicitly
+      return true;
     }
     
     DateTime now = DateTime.now();

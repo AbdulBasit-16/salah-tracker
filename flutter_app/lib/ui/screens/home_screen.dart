@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'dashboard_screen.dart';
 import 'insights_screen.dart';
@@ -27,16 +27,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _requestPermissions() async {
     if (kIsWeb) return;
-    Map<Permission, PermissionStatus> statuses = await [
-      Permission.locationWhenInUse,
-      Permission.notification,
-      Permission.scheduleExactAlarm,
-    ].request();
+    try {
+      final permissions = <Permission>[
+        Permission.locationWhenInUse,
+        Permission.notification,
+        if (defaultTargetPlatform == TargetPlatform.android)
+          Permission.scheduleExactAlarm,
+      ];
+      Map<Permission, PermissionStatus> statuses = await permissions.request();
 
-    if (statuses[Permission.locationWhenInUse] == PermissionStatus.granted) {
-      if (mounted) {
-        Provider.of<SalahProvider>(context, listen: false).fetchCurrentLocation();
+      if (statuses[Permission.locationWhenInUse] == PermissionStatus.granted) {
+        if (mounted) {
+          Provider.of<SalahProvider>(context, listen: false).fetchCurrentLocation();
+        }
       }
+    } catch (_) {
+      // Permission request fallback
     }
   }
 
@@ -57,41 +63,50 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: _widgetOptions.elementAt(_selectedIndex),
+      backgroundColor: const Color(0xFF0E0E10),
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: _widgetOptions,
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: _onItemTapped,
-        backgroundColor: const Color(0xFF121212),
-        indicatorColor: Colors.transparent,
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
-            icon: Icon(Icons.schedule, color: Colors.white54),
-            selectedIcon: Icon(Icons.schedule, color: Color(0xFF3A9AD9)),
-            label: 'Dashboard',
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFF0D0D0E),
+          border: Border(top: BorderSide(color: Color(0xFF1C1C1F), width: 0.8)),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: SafeArea(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _buildNavItem(0, Icons.access_time_rounded),
+              _buildNavItem(1, Icons.menu_book_rounded),
+              _buildNavItem(2, Icons.alarm_rounded),
+              _buildNavItem(3, Icons.language_rounded),
+              _buildNavItem(4, Icons.explore_rounded),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book, color: Colors.white54),
-            selectedIcon: Icon(Icons.menu_book, color: Color(0xFF3A9AD9)),
-            label: 'Quran',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.alarm, color: Colors.white54),
-            selectedIcon: Icon(Icons.alarm, color: Color(0xFF3A9AD9)),
-            label: 'Insights',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.language, color: Colors.white54),
-            selectedIcon: Icon(Icons.language, color: Color(0xFF3A9AD9)),
-            label: 'Settings',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.explore, color: Colors.white54),
-            selectedIcon: Icon(Icons.explore, color: Color(0xFF3A9AD9)),
-            label: 'Qibla',
-          ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavItem(int index, IconData icon) {
+    final isSelected = _selectedIndex == index;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _onItemTapped(index),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFF1E2832) : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Icon(
+          icon,
+          color: isSelected ? const Color(0xFF3A9AD9) : Colors.white54,
+          size: 24,
+        ),
       ),
     );
   }

@@ -14,7 +14,32 @@
 .cxx
 local.properties
 salah-tracker-debug.apk
+*.apk
+*.aab
 gradle-8.5-bin.zip
 gradle-bin/
 app/build/
 build-apk.ps1
+
+# Secrets, signing keystores & local deploy credentials
+*.jks
+*.keystore
+keystore.properties
+**/keystore.properties
+keystore.b64.txt
+**/keystore.b64.txt
+debug_keystore.txt
+**/debug_keystore.txt
+upload_certificate.pem
+**/upload_certificate.pem
+deploy.salahtracker.cm.ps1
+.env*
+
+# Build & debug log clutter
+build_output*.txt
+local_properties_utf8.txt
+git_status.txt
+temp*.txt
+schema.txt
+geolocator_build_gradle.txt
+pubspec_lock_geolocator*.txt
